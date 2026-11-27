@@ -1,0 +1,340 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0f8b8d">
+<meta name="description" content="A simple drawing studio that works offline on phones, tablets, and computers.">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Doodle">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<title>Doodle Studio</title>
+<style>
+:root{color-scheme:light dark;--bg:#e3e8ee;--panel:#f6f8fa;--line:#cfd6de;--ink:#1d2430;--muted:#5c6776;--accent:#0f8b8d;--accent-ink:#fff;--stage:#c9d1da}
+@media(prefers-color-scheme:dark){:root{--bg:#1b1f26;--panel:#252a33;--line:#394150;--ink:#e8ecf2;--muted:#9aa5b5;--accent:#33b5b7;--accent-ink:#0b1416;--stage:#14171c}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overscroll-behavior:none}
+body{position:fixed;inset:0;font:14px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink);display:flex;flex-direction:column;overflow:hidden;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;
+ padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+button,input{font:inherit;color:inherit}
+button{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 11px;cursor:pointer;min-height:38px;touch-action:manipulation}
+button:hover,button:focus-visible{border-color:var(--accent)}
+button:disabled{opacity:.4;cursor:default}
+button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button.on{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+header{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;padding:6px 10px;background:var(--panel);border-bottom:1px solid var(--line);z-index:3}
+.group{display:flex;align-items:center;gap:7px}.group label{color:var(--muted)}
+.group span.v{min-width:2.4em;color:var(--muted);font-variant-numeric:tabular-nums}
+input[type=range]{width:clamp(80px,12vw,150px);accent-color:var(--accent);touch-action:none}
+input[type=color]{width:44px;height:38px;padding:2px;border:1px solid var(--line);border-radius:8px;background:none}
+#hex{width:84px;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);-webkit-user-select:text;user-select:text}
+.swatches{display:flex;gap:6px;flex-wrap:wrap;max-width:230px}
+.sw{width:24px;min-width:24px;height:24px;min-height:24px;padding:0;border-radius:50%;border:2px solid var(--panel);box-shadow:0 0 0 1px var(--line)}
+.spacer{flex:1}
+.actions{display:flex;gap:6px;flex-wrap:wrap}
+main{flex:1;display:flex;min-height:0;min-width:0;position:relative}
+#tools{display:flex;flex-direction:column;gap:6px;padding:8px;background:var(--panel);border-right:1px solid var(--line);overflow:auto;z-index:2}
+#tools button{width:104px;text-align:left}
+#stage{flex:1;min-width:0;min-height:0;position:relative;overflow:hidden;background:var(--stage);touch-action:none;cursor:crosshair}
+#paper{position:absolute;left:0;top:0;transform-origin:0 0;box-shadow:0 2px 16px #0005;background:#fff;will-change:transform}
+#paper canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+#stroke{pointer-events:none}
+#cursor{position:absolute;pointer-events:none;border:1.5px solid #000;border-radius:50%;box-shadow:0 0 0 1.5px #fff;display:none;transform:translate(-50%,-50%);z-index:2}
+#toast{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);background:#111d;color:#fff;padding:7px 14px;border-radius:20px;font-size:13px;opacity:0;transition:opacity .25s;pointer-events:none;z-index:9;max-width:90vw;text-align:center}
+#toast.show{opacity:1}
+#ref{position:absolute;right:10px;top:10px;bottom:10px;width:min(320px,85vw);display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:0 6px 28px #0006;z-index:5;overflow:hidden}
+#ref.hidden{display:none}
+.refbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px;border-bottom:1px solid var(--line)}
+#refview{flex:1;min-height:90px;overflow:auto;display:flex;align-items:flex-start;justify-content:center;padding:8px;-webkit-user-select:none}
+#refview.drag{outline:3px dashed var(--accent);outline-offset:-8px}
+#refimg{display:none;max-width:none;cursor:crosshair}
+#empty{color:var(--muted);text-align:center;margin:auto;padding:16px}
+.hint{color:var(--muted);font-size:12px;padding:6px 10px 8px}
+@media(pointer:coarse){
+ button{min-height:44px}
+ input[type=range]{height:34px;width:clamp(100px,14vw,170px)}
+ .sw{width:30px;min-width:30px;height:30px;min-height:30px}
+ .swatches{max-width:270px}
+}
+@media(max-width:700px),(max-height:520px){
+ header{padding:5px 8px;gap:5px 10px}
+ .swatches{max-width:160px}
+ #tools{flex-direction:row;flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;border-right:0;border-bottom:1px solid var(--line);padding:5px 8px}
+ #tools button{width:auto;white-space:nowrap}
+ main{flex-direction:column}
+ #ref{left:8px;right:8px;top:auto;bottom:8px;width:auto;height:42%}
+}
+@media(max-width:560px){
+ body{font-size:13px}
+ .group label{font-size:12px}
+ input[type=range]{width:78px}
+ #hex{width:76px}
+ .actions{width:100%;display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+ .actions button{padding:6px 4px;font-size:12px}
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="group"><input type="color" id="color" value="#d6336c" aria-label="Color"><input id="hex" value="#d6336c" maxlength="7" aria-label="Hex color" autocomplete="off" spellcheck="false"><div class="swatches" id="swatches"></div></div>
+  <div class="group"><label for="size">Size</label><input type="range" id="size" min="1" max="160" value="6"><span class="v" id="sizeV">6</span></div>
+  <div class="group"><label for="opac">Opacity</label><input type="range" id="opac" min="5" max="100" value="100"><span class="v" id="opacV">100</span></div>
+  <span class="spacer"></span>
+  <div class="actions">
+    <button id="undo" title="Undo (Ctrl/Cmd+Z)">Undo</button>
+    <button id="redo" title="Redo (Ctrl/Cmd+Shift+Z)">Redo</button>
+    <button id="clear">Clear</button>
+    <button id="fitView" title="Reset zoom &amp; position">Fit</button>
+    <button id="finger" title="Allow drawing with finger" aria-pressed="true">Finger: On</button>
+    <button id="toggleRef">Reference</button>
+    <button id="save">Save PNG</button>
+    <button id="install" hidden>Install</button>
+  </div>
+</header>
+<main>
+  <nav id="tools" aria-label="Brushes"></nav>
+  <section id="stage" aria-label="Drawing area"><div id="paper"><canvas id="main"></canvas><canvas id="stroke"></canvas></div><div id="cursor"></div></section>
+  <aside id="ref" class="hidden"><div class="refbar"><button id="pick">Add image</button><button id="zoomOut" aria-label="Zoom out">−</button><button id="zoomIn" aria-label="Zoom in">+</button><button id="fit">Fit</button><button id="removeRef">Remove</button><button id="closeRef" aria-label="Close">✕</button><input type="file" id="file" accept="image/*" hidden></div><div id="refview"><div id="empty">Choose a reference image, or drop/paste one on a computer.</div><img id="refimg" alt="Reference image" draggable="false"></div><div class="hint">Tap the reference image to pick a color.</div></aside>
+  <div id="toast" role="status" aria-live="polite"></div>
+</main>
+<script>
+(() => {
+'use strict';
+const W=2000,H=1500,$=id=>document.getElementById(id);
+const main=$('main'),stroke=$('stroke'),paper=$('paper'),stage=$('stage'),cursorEl=$('cursor');
+main.width=stroke.width=W;main.height=stroke.height=H;
+const mctx=main.getContext('2d'),sctx=stroke.getContext('2d');
+mctx.fillStyle='#fff';mctx.fillRect(0,0,W,H);
+const before=document.createElement('canvas');before.width=W;before.height=H;const bctx=before.getContext('2d');
+
+/* ---------- toast ---------- */
+let toastT;function status(s,ms=2600){const t=$('toast');t.textContent=s;t.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('show'),ms)}
+
+/* ---------- brushes / controls ---------- */
+const BRUSHES={
+ pen:{name:'Pen',size:5,opac:100},marker:{name:'Marker',size:30,opac:60},
+ callig:{name:'Calligraphy',size:20,opac:100},airbrush:{name:'Airbrush',size:64,opac:100},
+ water:{name:'Watercolor',size:76,opac:80},spray:{name:'Spray',size:64,opac:100},eraser:{name:'Eraser',size:40,opac:100}
+};
+let brush='pen',color='#d6336c',size=6,opac=100,fingerDraw=true;
+const tools=$('tools');
+for(const k in BRUSHES){const b=document.createElement('button');b.textContent=BRUSHES[k].name;b.dataset.k=k;b.onclick=()=>selectBrush(k);tools.appendChild(b)}
+function selectBrush(k){brush=k;setSize(BRUSHES[k].size);setOpac(BRUSHES[k].opac);[...tools.children].forEach(b=>b.classList.toggle('on',b.dataset.k===k))}
+function setSize(v){size=Math.max(1,Math.min(160,+v));$('size').value=size;$('sizeV').textContent=size;updateCursor()}
+function setOpac(v){opac=+v;$('opac').value=opac;$('opacV').textContent=opac}
+$('size').oninput=e=>setSize(e.target.value);$('opac').oninput=e=>setOpac(e.target.value);
+function setColor(c){if(!/^#[0-9a-f]{6}$/i.test(c))return;color=c.toLowerCase();$('color').value=color;$('hex').value=color;if(brush==='eraser')selectBrush('pen')}
+$('color').oninput=e=>setColor(e.target.value);
+$('hex').onchange=e=>{let v=e.target.value.trim();if(v[0]!=='#')v='#'+v;setColor(v)};
+['#000000','#ffffff','#e03131','#f76707','#fab005','#74b816','#0ca678','#1c7ed6','#4263eb','#9c36b5','#d6336c','#8d6e63'].forEach(c=>{const s=document.createElement('button');s.className='sw';s.style.background=c;s.setAttribute('aria-label',c);s.onclick=()=>setColor(c);$('swatches').appendChild(s)});
+function setFinger(on,msg){fingerDraw=on;const b=$('finger');b.textContent='Finger: '+(on?'On':'Off');b.classList.toggle('on',on);b.setAttribute('aria-pressed',on);if(msg)status(msg,3800)}
+$('finger').onclick=()=>setFinger(!fingerDraw,fingerDraw?null:'Finger drawing on');
+setFinger(true);
+
+/* ---------- view (fit / zoom / pan) ---------- */
+let bx=0,by=0,baseS=1,vs=1,vx=0,vy=0;
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+function layout(){
+ const pad=10,sw=stage.clientWidth,sh=stage.clientHeight;
+ baseS=Math.max(.05,Math.min((sw-pad)/W,(sh-pad)/H));
+ const pw=Math.floor(W*baseS),ph=Math.floor(H*baseS);
+ paper.style.width=pw+'px';paper.style.height=ph+'px';
+ bx=Math.round((sw-pw)/2);by=Math.round((sh-ph)/2);paper.style.left=bx+'px';paper.style.top=by+'px';
+ applyView();
+}
+function applyView(){paper.style.transform=`translate(${vx}px,${vy}px) scale(${vs})`;$('fitView').textContent=vs===1&&!vx&&!vy?'Fit':Math.round(vs*100)+'%';updateCursor()}
+function resetView(){vs=1;vx=vy=0;applyView()}
+function zoomAt(cx,cy,ns){ns=clamp(ns,.5,12);const k=ns/vs;vx=(cx-bx)-(cx-bx-vx)*k;vy=(cy-by)-(cy-by-vy)*k;vs=ns;applyView()}
+if('ResizeObserver'in window)new ResizeObserver(()=>{vs=1;vx=vy=0;layout()}).observe(stage);else window.addEventListener('resize',()=>{vs=1;vx=vy=0;layout()});
+$('fitView').onclick=resetView;
+stage.addEventListener('wheel',e=>{e.preventDefault();const r=stage.getBoundingClientRect();zoomAt(e.clientX-r.left,e.clientY-r.top,vs*Math.exp(-e.deltaY*(e.ctrlKey?.01:.0015)))},{passive:false});
+['gesturestart','gesturechange','gestureend'].forEach(t=>stage.addEventListener(t,e=>e.preventDefault()));
+stage.addEventListener('contextmenu',e=>e.preventDefault());
+
+/* ---------- history (stores only the changed rectangle) ---------- */
+const undoS=[],redoS=[];let budget=0;const MAXPX=30e6;
+function crop(x,y,w,h){const c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').drawImage(main,x,y,w,h,0,0,w,h);return c}
+function trim(){let t=0;for(const e of undoS)t+=e.w*e.h;while(t>MAXPX&&undoS.length>1){const e=undoS.shift();t-=e.w*e.h}}
+function pushHistory(x,y,w,h){const c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').drawImage(before,x,y,w,h,0,0,w,h);undoS.push({x,y,w,h,c});trim();redoS.length=0;updateBtns()}
+function swap(from,to){const e=from.pop();if(!e)return;const cur=crop(e.x,e.y,e.w,e.h);mctx.save();mctx.beginPath();mctx.rect(e.x,e.y,e.w,e.h);mctx.clip();mctx.clearRect(e.x,e.y,e.w,e.h);mctx.drawImage(e.c,e.x,e.y);mctx.restore();to.push({x:e.x,y:e.y,w:e.w,h:e.h,c:cur});updateBtns();autosave()}
+function undo(){if(!drawing)swap(undoS,redoS)}
+function redo(){if(!drawing)swap(redoS,undoS)}
+function updateBtns(){$('undo').disabled=!undoS.length;$('redo').disabled=!redoS.length}
+$('undo').onclick=undo;$('redo').onclick=redo;
+$('clear').onclick=()=>{if(!confirm('Clear the whole canvas?'))return;bctx.drawImage(main,0,0);mctx.fillStyle='#fff';mctx.fillRect(0,0,W,H);pushHistory(0,0,W,H);autosave()};
+updateBtns();
+
+/* ---------- autosave (IndexedDB) ---------- */
+let saveT;const DB='doodle-studio',STORE='kv';
+function idb(){return new Promise((res,rej)=>{if(!window.indexedDB)return rej();const r=indexedDB.open(DB,1);r.onupgradeneeded=()=>r.result.createObjectStore(STORE);r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}
+function autosave(){clearTimeout(saveT);saveT=setTimeout(()=>{main.toBlob(async b=>{if(!b)return;try{const db=await idb();db.transaction(STORE,'readwrite').objectStore(STORE).put(b,'current')}catch(e){}},'image/png')},900)}
+async function restore(){try{const db=await idb();const req=db.transaction(STORE).objectStore(STORE).get('current');req.onsuccess=()=>{const b=req.result;if(!b)return;const u=URL.createObjectURL(b),i=new Image();i.onload=()=>{mctx.drawImage(i,0,0,W,H);URL.revokeObjectURL(u);status('Restored your last drawing')};i.src=u}}catch(e){}}
+
+/* ---------- drawing ---------- */
+const rnd=(a,b)=>a+Math.random()*(b-a);
+let drawing=false,activeId=null,activeType='',last=null,pp=1,box=null;
+function grow(x,y,r){r+=4;if(!box)box={x0:x-r,y0:y-r,x1:x+r,y1:y+r};else{box.x0=Math.min(box.x0,x-r);box.y0=Math.min(box.y0,y-r);box.x1=Math.max(box.x1,x+r);box.y1=Math.max(box.y1,y+r)}}
+function stamp(ctx,x,y,p){
+ const r=Math.max(.5,size/2*p);ctx.fillStyle=color;ctx.globalAlpha=1;
+ switch(brush){
+ case'pen':case'marker':ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();break;
+ case'callig':ctx.save();ctx.translate(x,y);ctx.rotate(-.8);ctx.beginPath();ctx.ellipse(0,0,r,Math.max(.6,r*.22),0,0,Math.PI*2);ctx.fill();ctx.restore();break;
+ case'airbrush':{const g=ctx.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,color);g.addColorStop(1,color+'00');ctx.globalAlpha=.18;ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();break}
+ case'water':{ctx.globalAlpha=.07;for(let i=0;i<3;i++){ctx.beginPath();ctx.arc(x+rnd(-r,r)*.25,y+rnd(-r,r)*.25,r*rnd(.75,1),0,Math.PI*2);ctx.fill()}ctx.globalAlpha=.05;ctx.strokeStyle=color;ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(x,y,r*.95,0,Math.PI*2);ctx.stroke();break}
+ case'spray':for(let i=0;i<8;i++){const a=rnd(0,Math.PI*2),d=r*Math.sqrt(Math.random());ctx.fillRect(x+Math.cos(a)*d,y+Math.sin(a)*d,1.8,1.8)}break;
+ case'eraser':ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(x,y,size/2,0,Math.PI*2);ctx.fill();break;
+ }ctx.globalAlpha=1;
+}
+function strokeTo(a,b,p){
+ const ctx=brush==='eraser'?mctx:sctx,gap=brush==='spray'?4:Math.max(1,size*.1),d=Math.hypot(b.x-a.x,b.y-a.y),n=Math.max(1,Math.ceil(d/gap));
+ for(let i=1;i<=n;i++){const x=a.x+(b.x-a.x)*i/n,y=a.y+(b.y-a.y)*i/n;stamp(ctx,x,y,p);grow(x,y,size/2)}
+}
+const pos=e=>{const r=paper.getBoundingClientRect();return{x:(e.clientX-r.left)*W/r.width,y:(e.clientY-r.top)*H/r.height}};
+function pressure(e){return e.pointerType==='pen'&&e.pressure?0.25+.75*e.pressure:1}
+function beginStroke(e){
+ bctx.drawImage(main,0,0);box=null;drawing=true;activeId=e.pointerId;activeType=e.pointerType;last=pos(e);pp=pressure(e);
+ stroke.style.opacity=brush==='eraser'?1:opac/100;
+ strokeTo(last,last,pp);
+}
+function endStroke(cancel){
+ if(!drawing)return;drawing=false;activeId=null;last=null;
+ if(!box){return}
+ const x=clamp(Math.floor(box.x0),0,W),y=clamp(Math.floor(box.y0),0,H),w=clamp(Math.ceil(box.x1),0,W)-x,h=clamp(Math.ceil(box.y1),0,H)-y;
+ if(w>0&&h>0){
+  if(cancel){ /* revert whatever was drawn */
+   if(brush==='eraser'){mctx.save();mctx.beginPath();mctx.rect(x,y,w,h);mctx.clip();mctx.clearRect(x,y,w,h);mctx.drawImage(before,0,0);mctx.restore()}
+  }else{
+   if(brush!=='eraser'){mctx.globalAlpha=opac/100;mctx.drawImage(stroke,x,y,w,h,x,y,w,h);mctx.globalAlpha=1}
+   pushHistory(x,y,w,h);autosave();
+  }
+  sctx.clearRect(x,y,w,h);
+ }
+ box=null;
+}
+
+/* ---------- pointer / gesture handling ---------- */
+const touches=new Map();let g=null;
+const sp=e=>{const r=stage.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top}};
+function startGesture(){
+ const pts=[...touches.values()];if(!pts.length){g=null;return}
+ const c=pts.reduce((a,p)=>({x:a.x+p.x/pts.length,y:a.y+p.y/pts.length}),{x:0,y:0});
+ g={s:vs,vx,vy,c,d:pts.length>1?Math.hypot(pts[0].x-pts[1].x,pts[0].y-pts[1].y):0};
+}
+function moveGesture(){
+ const pts=[...touches.values()];if(!g||!pts.length)return;
+ const c=pts.reduce((a,p)=>({x:a.x+p.x/pts.length,y:a.y+p.y/pts.length}),{x:0,y:0});
+ let ns=g.s;if(pts.length>1&&g.d>0)ns=clamp(g.s*Math.hypot(pts[0].x-pts[1].x,pts[0].y-pts[1].y)/g.d,.5,12);
+ const k=ns/g.s;
+ vx=(c.x-bx)-(g.c.x-bx-g.vx)*k;vy=(c.y-by)-(g.c.y-by-g.vy)*k;vs=ns;applyView();
+}
+stage.addEventListener('pointerdown',e=>{
+ if(e.pointerType==='mouse'&&e.button!==0)return;
+ e.preventDefault();
+ if(e.pointerType==='pen'&&fingerDraw){setFinger(false,'Pencil detected: fingers now pan & zoom. Tap "Finger" to change.')}
+ if(e.pointerType==='touch'){
+  if(drawing&&activeType!=='touch')return; /* palm rejection while pencil/mouse is drawing */
+  touches.set(e.pointerId,sp(e));
+  if(drawing){endStroke(true);status('Stroke cancelled for zoom',1200)}
+  if(touches.size>=2||!fingerDraw){startGesture();return}
+ }
+ try{stage.setPointerCapture(e.pointerId)}catch(_){}
+ if(!drawing)beginStroke(e);
+});
+stage.addEventListener('pointermove',e=>{
+ if(e.pointerType==='touch'&&touches.has(e.pointerId)){
+  touches.set(e.pointerId,sp(e));
+  if(g){e.preventDefault();moveGesture();return}
+ }
+ if(e.pointerType!=='touch'){const r=stage.getBoundingClientRect();moveCursor(e.clientX-r.left,e.clientY-r.top)}
+ if(!drawing||e.pointerId!==activeId)return;
+ e.preventDefault();
+ const evs=e.getCoalescedEvents?e.getCoalescedEvents():[];
+ for(const ev of(evs.length?evs:[e])){const p=pos(ev);pp=pp*.5+pressure(ev)*.5;strokeTo(last,p,pp);last=p}
+});
+function up(e){
+ if(e.pointerType==='touch'){touches.delete(e.pointerId);if(g){touches.size?startGesture():g=null}}
+ if(drawing&&e.pointerId===activeId)endStroke(e.type==='pointercancel');
+}
+stage.addEventListener('pointerup',up);stage.addEventListener('pointercancel',up);
+stage.addEventListener('pointerleave',e=>{if(e.pointerType!=='touch')cursorEl.style.display='none'});
+/* brush outline for mouse / pencil hover */
+let cx=0,cy=0;
+function moveCursor(x,y){cx=x;cy=y;cursorEl.style.display='block';cursorEl.style.left=x+'px';cursorEl.style.top=y+'px'}
+function updateCursor(){const d=Math.max(4,size*baseS*vs);cursorEl.style.width=cursorEl.style.height=d+'px'}
+
+/* ---------- save ---------- */
+const coarse=matchMedia('(pointer:coarse)').matches;
+$('save').onclick=()=>{
+ main.toBlob(async blob=>{
+  if(!blob){status('Could not export the image.');return}
+  const d=new Date(),p=n=>String(n).padStart(2,'0'),name=`doodle-${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}.png`;
+  const file=new File([blob],name,{type:'image/png'});
+  if(coarse&&navigator.canShare&&navigator.canShare({files:[file]})){
+   try{await navigator.share({files:[file],title:'Doodle'});status('Shared / saved');return}catch(err){if(err&&err.name==='AbortError')return}
+  }
+  const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);
+  status('PNG saved. Check your Downloads or Files app.');
+ },'image/png');
+};
+
+/* ---------- keyboard ---------- */
+window.addEventListener('keydown',e=>{
+ if(e.target.id==='hex')return;const k=e.key.toLowerCase(),m=e.ctrlKey||e.metaKey;
+ if(m&&k==='z'){e.preventDefault();e.shiftKey?redo():undo()}
+ else if(m&&k==='y'){e.preventDefault();redo()}
+ else if(!m&&k==='['){setSize(size-2)}
+ else if(!m&&k===']'){setSize(size+2)}
+ else if(!m&&k==='e'&&e.target.tagName!=='INPUT'){selectBrush('eraser')}
+ else if(!m&&k==='0'&&e.target.tagName!=='INPUT'){resetView()}
+});
+
+/* ---------- reference image ---------- */
+const img=$('refimg'),view=$('refview');let sampler=null,sctx2=null,zoom=1,refURL=null;
+function loadRef(file){
+ if(!file||!file.type.startsWith('image/'))return;
+ if(refURL)URL.revokeObjectURL(refURL);refURL=URL.createObjectURL(file);
+ img.onload=()=>{$('empty').style.display='none';img.style.display='block';sampler=document.createElement('canvas');sampler.width=img.naturalWidth;sampler.height=img.naturalHeight;sctx2=sampler.getContext('2d',{willReadFrequently:true});sctx2.drawImage(img,0,0);fitRef();status('Reference loaded. Tap it to pick a color.')};
+ img.onerror=()=>status('Could not open that image.');img.src=refURL;$('ref').classList.remove('hidden');
+}
+function fitRef(){if(!img.naturalWidth)return;zoom=Math.min(1,(view.clientWidth-16)/img.naturalWidth,(view.clientHeight-16)/img.naturalHeight);applyZoom()}
+function applyZoom(){if(img.naturalWidth)img.style.width=Math.max(1,img.naturalWidth*zoom)+'px'}
+$('pick').onclick=()=>$('file').click();$('file').onchange=e=>{loadRef(e.target.files[0]);e.target.value=''};
+$('zoomIn').onclick=()=>{zoom=Math.min(8,zoom*1.25);applyZoom()};$('zoomOut').onclick=()=>{zoom=Math.max(.05,zoom/1.25);applyZoom()};$('fit').onclick=fitRef;
+$('removeRef').onclick=()=>{if(refURL)URL.revokeObjectURL(refURL);refURL=null;img.removeAttribute('src');img.style.display='none';$('empty').style.display='';sampler=null};
+$('toggleRef').onclick=()=>{$('ref').classList.toggle('hidden');$('toggleRef').classList.toggle('on',!$('ref').classList.contains('hidden'))};
+$('closeRef').onclick=()=>{$('ref').classList.add('hidden');$('toggleRef').classList.remove('on')};
+window.addEventListener('dragover',e=>e.preventDefault());
+window.addEventListener('drop',e=>{e.preventDefault();const f=e.dataTransfer&&e.dataTransfer.files[0];if(f)loadRef(f)});
+view.addEventListener('dragover',e=>{e.preventDefault();view.classList.add('drag')});view.addEventListener('dragleave',()=>view.classList.remove('drag'));view.addEventListener('drop',()=>view.classList.remove('drag'));
+window.addEventListener('paste',e=>{const items=e.clipboardData?.items||[];for(const it of items)if(it.type.startsWith('image/')){loadRef(it.getAsFile());break}});
+img.addEventListener('click',e=>{
+ if(!sampler)return;const r=img.getBoundingClientRect();
+ const x=clamp(Math.floor((e.clientX-r.left)/r.width*sampler.width),0,sampler.width-1),y=clamp(Math.floor((e.clientY-r.top)/r.height*sampler.height),0,sampler.height-1);
+ const [R,G,B]=sctx2.getImageData(x,y,1,1).data;setColor('#'+[R,G,B].map(v=>v.toString(16).padStart(2,'0')).join(''));
+});
+
+/* ---------- PWA: service worker + install ---------- */
+const standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone;
+const online=location.protocol.startsWith('http');
+if('serviceWorker'in navigator&&online)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
+let deferred=null;
+if(online&&!standalone){
+ $('install').hidden=false;
+ window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferred=e});
+ $('install').onclick=async()=>{
+  if(deferred){deferred.prompt();await deferred.userChoice;deferred=null;return}
+  const ios=/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+  alert(ios?'To install on iPhone/iPad:\n1. Tap the Share button in Safari\n2. Choose "Add to Home Screen"\n3. Tap Add\n\nThen it works offline.':'Use your browser menu and choose "Install app" or "Add to Home screen".');
+ };
+}
+window.addEventListener('appinstalled',()=>{$('install').hidden=true;status('Installed! It now works offline.')});
+
+selectBrush('pen');setColor('#d6336c');layout();restore();
+})();
+</script>
+</body>
+</html>
